@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Volcano</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: full-bleed ASCII volcano at night; status text top and bottom-left, settings card behind the hamburger bottom-left (full width on phones). Single dark look, same shell as the ASCII snowy night. */
+:root {
+  --bg: #050306;
+  --hud: #8a7f86;
+  --gold: #ffc337;
+  --rec: #ff3b3b;
+  --ink: #f2e9e6;
+  --ink-dim: rgba(242, 233, 230, .58);
+  --card: rgba(14, 8, 8, .78);
+  --edge: rgba(242, 233, 230, .14);
+  --accent: #ff6a1f;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }   /* .panel and .nogl set display: grid, which would beat the hidden attribute */
+body { font-family: var(--font-data); color: var(--hud); }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; }
+#hud-bl { left: 16px; bottom: calc(16px + 44px + 10px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); }
+#hud-tl { left: 12px; top: 10px; color: var(--rec); }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(320px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 82px 1fr 64px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .8rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 6px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .66rem; line-height: 1.5; color: var(--ink-dim); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(100% - 92px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .04em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+
+/* visit counter (functions/api/visits.js); hidden when the counter cannot be reached */
+.visits {
+  position: fixed; z-index: 20; pointer-events: none;
+  padding: 6px 12px; border-radius: 999px; font: 500 .76rem/1.2 system-ui, sans-serif;
+  color: rgba(255,255,255,.78); background: rgba(20,10,10,.55); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-variant-numeric: tabular-nums;
+}
+.visits { left: 16px; top: 16px; }
+@media (max-width: 520px) { .visits { font-size: .7rem; padding: 4px 10px; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A volcano erupting at night, drawn in coloured ASCII letters: a glowing crater throwing lava bombs, rivers of lava running down the cone into a dark sea, a tall ash cloud lit red from below with lightning inside it, and ash falling over a rocky shore with a dead tree. Click the crater for an eruption, or the ash cloud for lightning."></canvas>
+<div class="visits" id="visits" hidden></div>
+<div class="hud" id="hud-tl"></div>
+<div class="hud" id="hud-tr"></div>
+<div class="hud" id="hud-bl"></div>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>ASCII Volcano</h1>
+  <div class="field">
+    <span class="field-label" id="act-label">Activity</span>
+    <div class="seg" role="group" aria-labelledby="act-label">
+      <button type="button" data-act="calm" aria-pressed="false">Calm</button>
+      <button type="button" data-act="active" aria-pressed="true">Active</button>
+      <button type="button" data-act="paroxysm" aria-pressed="false">Paroxysm</button>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label" id="now-label">Now</span>
+    <div class="seg" role="group" aria-labelledby="now-label">
+      <button type="button" id="erupt">Erupt</button>
+      <button type="button" id="bolt">Lightning</button>
+    </div>
+  </div>
+  <div class="row"><label for="cell">Cell size</label><input id="cell" type="range" min="0" max="4" step="1" value="1"><output for="cell" id="cell-v">5 px</output></div>
+  <div class="field">
+    <span class="field-label" id="cap-label">Capture</span>
+    <div class="seg" role="group" aria-labelledby="cap-label">
+      <button type="button" id="shot">Screenshot</button>
+      <button type="button" id="rec" aria-pressed="false">Record</button>
+    </div>
+  </div>
+  <p class="note">Click the crater: an eruption throws a burst of lava bombs. Click the ash cloud: lightning strikes there. Keys: A activity · E erupt · L lightning · H cell size · S screenshot · V record · Space pause · R restart.</p>
+</form>
+
+<p class="hint" id="hint">Click the crater or the ash cloud</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: the simulation. Plain JavaScript (no THREE, no DOM), so checks/sim-check.mjs can cut it out and run it.
+// The Python terminal version ports this block line for line; keep the two in step. The view is WORLD_H units
+// tall with y up from the bottom edge; x runs across and the volcano stands in the middle of the view's width.
+const TAU = Math.PI * 2;
+const MODES = ['calm', 'active', 'paroxysm'];
+// bombs per second, lava flow, plume size, lightning per second, falling ash, crater glow, seconds between bursts (min, max)
+const ACT = {
+  calm: [1.2, 0.35, 0.55, 0.04, 140, 0.45, 26, 40],
+  active: [6, 0.75, 0.85, 0.18, 300, 0.75, 12, 22],
+  paroxysm: [24, 1, 1.15, 0.7, 560, 1, 5, 9],
+};
+const WORLD_H = 60;
+const SEA_Y = 14, CRATER_Y = 38, CRATER_HALF = 3.6;   // the sea's far edge, the crater rim, the crater's half width
+const GRAV = 14, BOMB_COOL = 0.22, SPOT_LIFE = 9, BOLT_LIFE = 0.35, BURST_FADE = 0.25, BURST_BOMBS = 40;
+const FLOW_V = 2.2, BLOB_RATE = 10, WIND = 1.2, CRATER_HIT = 6;
+const MAX_BOMBS = 500, MAX_SPOTS = 400, MAX_BLOBS = 700, MAX_ASH = 560, MAX_STEAM = 160, MAX_BOLTS = 8;
+// lava colour by temperature: crust, dark red, red, orange, yellow-white
+const LAVA = [[0, 0.06, 0.035, 0.03], [0.15, 0.32, 0.05, 0.02], [0.4, 0.85, 0.2, 0.03], [0.7, 1, 0.58, 0.1], [1, 1, 0.95, 0.7]];
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.uniform = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function lavaCol(T) {
+  T = clamp(T, 0, 1);
+  for (let i = 1; i < LAVA.length; i++) {
+    if (T <= LAVA[i][0]) {
+      const a = LAVA[i - 1], b = LAVA[i], f = (T - a[0]) / (b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+    }
+  }
+  return [1, 0.95, 0.7];
+}
+
+// ---- the land: the cone stands in the middle, R units to each side of its centre at the waterline
+function layout(W) {
+  const cx = 0.5 * W, R = clamp(0.36 * W, 24, 44);
+  return { W, cx, R, village: [[cx - R - 6, cx - R + 8], [cx + R - 9, cx + R + 7]], rockW: 0.26 * W, rockX: 0.85 * W };
+}
+// Height of the ground (cone, crater dip, far shore) at x.
+function coneY(x, L) {
+  const d = Math.abs(x - L.cx), u = clamp((d - CRATER_HALF) / (L.R - CRATER_HALF), 0, 1);
+  const shore = SEA_Y + 0.7 + 0.6 * vnoise(x * 0.3, 1.5);
+  let y = SEA_Y + (CRATER_Y - SEA_Y) * Math.pow(1 - u, 1.8) + 0.7 * vnoise(x * 0.45, 3.5) * (1 - u);
+  if (d < CRATER_HALF) { const q = d / CRATER_HALF; y = CRATER_Y - 1.4 * (1 - q * q) + 0.3 * vnoise(x * 0.45, 3.5); }
+  return Math.max(shore, y);
+}
+// How far from the centre the cone's face reaches at height y (inverse of the smooth profile).
+function dmax(y, L) { return CRATER_HALF + (1 - Math.pow(clamp((y - SEA_Y) / (CRATER_Y - SEA_Y), 0, 1), 1 / 1.8)) * (L.R - CRATER_HALF); }
+// The ash plume: its centre leans downwind as it rises and it widens with height.
+function plumeX(y, L) { const dy = Math.max(0, y - CRATER_Y); return L.cx + 0.012 * dy * dy + 1.2 * Math.sin(dy * 0.15); }
+function plumeHalf(y, p) { const dy = Math.max(0, y - CRATER_Y); return (3.4 + 0.75 * dy) * (0.55 + 0.45 * p) * (1 + 0.35 * ss(8, 18, dy)); }
+// The foreground rocks: a big outcrop on the left, a smaller one on the right. -1 where there is none.
+function rockL(x, L) { return x > L.rockW ? -1 : 3.5 + 7.5 * Math.pow(1 - x / L.rockW, 1.4) + 1.2 * vnoise(x * 0.5, 21.5); }
+function rockR(x, L) { return x < L.rockX ? -1 : 2.2 + 5 * Math.pow((x - L.rockX) / (L.W - L.rockX), 1.3) + vnoise(x * 0.5, 23.5); }
+
+// Four lava channels from the crater down the face of the cone; the first two reach the sea.
+function makeChannels(sim) {
+  const r = sim.r, L = sim.L, out = [];
+  for (const [side, reach, weight] of [[-1, 1, 1], [1, 1, 1], [1, 0.5, 0.6], [-1, 0.35, 0.5]]) {
+    let x = L.cx + side * r.uniform(0.6, 2.6), y = CRATER_Y - 1.5;
+    const pts = [[x, y]], yEnd = reach >= 1 ? SEA_Y + 0.5 : CRATER_Y - (CRATER_Y - SEA_Y) * reach;
+    while (y - 1.6 > yEnd) {
+      y -= 1.6;
+      x += side * r.uniform(0, 1.3) + r.uniform(-1.2, 1.2);
+      const m = dmax(y, L) - 1.2;
+      x = L.cx + clamp(x - L.cx, -m, m);
+      pts.push([x, y]);
+    }
+    x += side * r.uniform(0.2, 1);
+    const m = dmax(yEnd, L) - 1.2;
+    x = L.cx + clamp(x - L.cx, -m, m);
+    pts.push([x, yEnd]);
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    out.push({ pts, cum, len: cum[cum.length - 1], sea: reach >= 1, w: weight, acc: 0 });
+  }
+  return out;
+}
+// The point d units down a channel, with the unit normal across it: [x, y, nx, ny].
+function pointAt(ch, d) {
+  const p = ch.pts, c = ch.cum;
+  let i = 0;
+  while (i < p.length - 2 && c[i + 1] < d) i++;
+  const seg = c[i + 1] - c[i], f = (d - c[i]) / seg;
+  const dx = p[i + 1][0] - p[i][0], dy = p[i + 1][1] - p[i][1];
+  return [p[i][0] + dx * f, p[i][1] + dy * f, -dy / seg, dx / seg];
+}
+// The dead tree on the left rock: a leaning trunk and bare limbs that branch twice. Segments are [x0, y0, x1, y1, width].
+function growTree(sim) {
+  const r = sim.r, L = sim.L, segs = [];
+  function limb(x, y, a, len, w, level) {
+    const x1 = x + Math.cos(a) * len, y1 = y + Math.sin(a) * len;
+    segs.push([x, y, x1, y1, w]);
+    if (level === 0) return;
+    const n = 2 + Math.floor(r() * 2);
+    for (let k = 0; k < n; k++) {
+      const t = 0.45 + 0.5 * r();
+      const da = (r() - 0.5) * 0.8 + (k % 2 ? 0.5 : -0.4);
+      limb(x + (x1 - x) * t, y + (y1 - y) * t, a + da, len * (0.45 + 0.25 * r()), Math.max(0.25, w * 0.6), level - 1);
+    }
+  }
+  const bx = 0.075 * L.W, by = rockL(bx, L) - 0.4;
+  const trunk = [[bx, by], [bx + 0.4, by + 4], [bx + 1.3, by + 8], [bx + 2.6, by + 11.5]];
+  const tw = [1.5, 1.2, 0.9];
+  for (let i = 0; i < 3; i++) segs.push([trunk[i][0], trunk[i][1], trunk[i + 1][0], trunk[i + 1][1], tw[i]]);
+  for (const [i, a, len, w] of [[1, 2.4, 5, 0.7], [2, 0.5, 6, 0.6], [3, 1.9, 4, 0.5], [3, 0.9, 5, 0.5]]) {
+    limb(trunk[i][0], trunk[i][1], a + (r() - 0.5) * 0.3, len, w, 2);
+  }
+  return segs;
+}
+
+function makeSim(aspect, seed = 1, mode = 'active') {
+  const Wu = WORLD_H * aspect, A = ACT[mode];
+  const sim = { seed, mode, Wu, Hu: WORLD_H, t: 0, r: rng(seed * 977 + 13), L: layout(Wu), flow: A[1], plume: A[2], glow: A[5],
+                burst: 0, flash: 0, fx: 0, fy: 0, bombAcc: 0, nextBurst: 0, bursts: 0, strikes: 0, boltN: 0,
+                channels: [], blobs: [], bombs: [], spots: [], ash: [], steam: [], bolts: [], tree: [] };
+  const r = sim.r;
+  sim.channels = makeChannels(sim);
+  for (let c = 0; c < sim.channels.length; c++) {        // lava already on its way down when the night starts
+    const ch = sim.channels[c], n = Math.floor(ch.len * 2.2 * sim.flow * ch.w);
+    for (let i = 0; i < n; i++) sim.blobs.push({ ch: c, d: r() * ch.len, o: r.uniform(-0.6, 0.6), v: FLOW_V * r.uniform(0.7, 1.3) });
+  }
+  for (let i = 0; i < MAX_ASH; i++) {
+    const x = r() * Wu, y = r() * WORLD_H, z = r();
+    sim.ash.push({ x, y, z, ph: r() * TAU, e: r() < 0.2 });
+  }
+  sim.nextBurst = r.uniform(4, 8);
+  sim.tree = growTree(sim);
+  return sim;
+}
+
+function setActivity(sim, mode) { if (MODES.includes(mode)) sim.mode = mode; }
+const heatOf = (sim) => sim.glow + 0.6 * sim.burst;
+function spawnBomb(sim, power) {
+  if (sim.bombs.length >= MAX_BOMBS) return;
+  const r = sim.r, a = r.uniform(-0.5, 0.5), v = r.uniform(8, 20) * power;
+  sim.bombs.push({ x: sim.L.cx + r.uniform(-1.8, 1.8), y: CRATER_Y - 0.6, vx: Math.sin(a) * v, vy: Math.cos(a) * v, T: r.uniform(0.85, 1), s: r.uniform(0.35, 0.8) });
+}
+function stepBombs(sim, dt) {
+  const A = ACT[sim.mode];
+  sim.bombAcc += A[0] * (1 + 3 * sim.burst) * dt;
+  while (sim.bombAcc >= 1) { sim.bombAcc -= 1; spawnBomb(sim, 0.7 + 0.45 * sim.glow + 0.3 * sim.burst); }
+  const keep = [];
+  for (const b of sim.bombs) {
+    b.vy -= GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.T = Math.max(0, b.T - BOMB_COOL * dt);
+    if (b.x < -4 || b.x > sim.Wu + 4) continue;
+    if (b.vy < 0) {
+      const g = coneY(b.x, sim.L);
+      if (b.y <= g) {                                         // landed: a glowing spot on the cone, or back into the crater
+        if (Math.abs(b.x - sim.L.cx) >= CRATER_HALF && sim.spots.length < MAX_SPOTS) sim.spots.push({ x: b.x, y: g, T: b.T, age: 0, s: b.s });
+        continue;
+      }
+    }
+    keep.push(b);
+  }
+  sim.bombs = keep;
+}
+function stepSpots(sim, dt) {
+  for (const s of sim.spots) s.age += dt;
+  sim.spots = sim.spots.filter((s) => s.age < SPOT_LIFE);
+}
+function addSteam(sim, x, y, s) {
+  if (sim.steam.length < MAX_STEAM) sim.steam.push({ x, y, age: 0, life: sim.r.uniform(2.5, 4.5), s });
+}
+function stepFlows(sim, dt) {
+  const r = sim.r;
+  for (let c = 0; c < sim.channels.length; c++) {
+    const ch = sim.channels[c];
+    ch.acc += BLOB_RATE * sim.flow * ch.w * dt;
+    while (ch.acc >= 1) {
+      ch.acc -= 1;
+      if (sim.blobs.length < MAX_BLOBS) sim.blobs.push({ ch: c, d: 0, o: r.uniform(-0.6, 0.6), v: FLOW_V * r.uniform(0.7, 1.3) });
+    }
+  }
+  const keep = [];
+  for (const b of sim.blobs) {
+    const ch = sim.channels[b.ch];
+    b.d += b.v * (0.4 + 0.6 * sim.flow) * (1 - 0.55 * b.d / ch.len) * dt;   // slower as it spreads and cools
+    if (b.d >= ch.len) {
+      if (ch.sea) addSteam(sim, ch.pts[ch.pts.length - 1][0] + b.o, SEA_Y + 0.3, 0.6);
+      continue;
+    }
+    keep.push(b);
+  }
+  sim.blobs = keep;
+}
+function stepAsh(sim, dt) {
+  const n = ACT[sim.mode][4], r = sim.r;
+  for (let i = 0; i < n; i++) {
+    const a = sim.ash[i];
+    a.x += (WIND * (0.4 + 0.6 * a.z) + 0.5 * Math.sin(sim.t * (0.5 + a.z) + a.ph)) * dt;
+    a.y -= (0.7 + 2.2 * a.z) * dt;
+    if (a.y < -1) { a.y = r.uniform(CRATER_Y + 4, WORLD_H + 1); a.x = plumeX(a.y, sim.L) + (r() * 2 - 1) * plumeHalf(a.y, sim.plume); }
+    if (a.x > sim.Wu + 3) a.x -= sim.Wu + 6;
+    else if (a.x < -3) a.x += sim.Wu + 6;
+  }
+}
+function stepSteam(sim, dt) {
+  for (const s of sim.steam) { s.age += dt; s.y += 1.1 * dt; s.x += 0.5 * WIND * dt; }
+  sim.steam = sim.steam.filter((s) => s.age < s.life);
+}
+// A lightning bolt around (x, y): a jagged stroke downward with one or two side branches. It flashes the plume.
+function makeBolt(sim, x, y) {
+  const r = sim.r, len = r.uniform(6, 13), steps = Math.ceil(len / 1.1);
+  let bx = x + r.uniform(-1.5, 1.5), by = y + len / 2;
+  const tx = x + r.uniform(-3, 3), pts = [[bx, by]];
+  for (let k = 1; k <= steps; k++) {
+    by -= len / steps;
+    bx += (tx - bx) / (steps - k + 1) + r.uniform(-0.9, 0.9);
+    pts.push([bx, by]);
+  }
+  const br = [], nb = 1 + Math.floor(r() * 2);
+  for (let j = 0; j < nb; j++) {
+    const i0 = 1 + Math.floor(r() * (pts.length - 2)), dir = r() < 0.5 ? -1 : 1, m = 2 + Math.floor(r() * 3);
+    let [qx, qy] = pts[i0];
+    const b = [[qx, qy]];
+    for (let k = 0; k < m; k++) { qx += dir * r.uniform(0.5, 1.3); qy -= r.uniform(0.4, 1.1); b.push([qx, qy]); }
+    br.push(b);
+  }
+  sim.boltN++;
+  sim.bolts.push({ pts, br, age: 0, id: sim.boltN, x, y });
+  if (sim.bolts.length > MAX_BOLTS) sim.bolts.shift();
+  sim.flash = 1; sim.fx = x; sim.fy = y; sim.strikes++;
+}
+function stepBolts(sim, dt) {
+  const A = ACT[sim.mode], r = sim.r;
+  if (r() < A[3] * (1 + 3 * sim.burst) * dt) {               // lightning of its own inside the plume
+    const y = r.uniform(CRATER_Y + 5, WORLD_H - 6);
+    makeBolt(sim, plumeX(y, sim.L) + r.uniform(-0.6, 0.6) * plumeHalf(y, sim.plume), y);
+  }
+  for (const b of sim.bolts) b.age += dt;
+  sim.bolts = sim.bolts.filter((b) => b.age < BOLT_LIFE);
+}
+// An eruption: a burst of fast bombs, a brighter crater and more lightning for a few seconds.
+function erupt(sim) {
+  const A = ACT[sim.mode];
+  sim.burst = 1;
+  for (let i = 0; i < BURST_BOMBS; i++) spawnBomb(sim, 1.15 + 0.3 * sim.glow);
+  sim.nextBurst = sim.r.uniform(A[6], A[7]);
+  sim.bursts++;
+  return 'eruption';
+}
+// Lightning near (x, y), moved inside the plume.
+function strike(sim, x, y) {
+  const yy = clamp(y, CRATER_Y + 5, WORLD_H - 4), h = plumeHalf(yy, sim.plume) * 0.75, px = plumeX(yy, sim.L);
+  makeBolt(sim, clamp(x, px - h, px + h), yy);
+  return 'lightning strike';
+}
+function stepSim(sim, dt) {
+  sim.t += dt;
+  const A = ACT[sim.mode], k = Math.min(1, dt * 0.5);
+  sim.flow += (A[1] - sim.flow) * k;
+  sim.plume += (A[2] - sim.plume) * k;
+  sim.glow += (A[5] - sim.glow) * k;
+  sim.burst = Math.max(0, sim.burst - dt * BURST_FADE);
+  sim.flash = Math.max(0, sim.flash - dt * 5);
+  sim.nextBurst -= dt;
+  if (sim.nextBurst <= 0) erupt(sim);
+  stepBombs(sim, dt);
+  stepSpots(sim, dt);
+  stepFlows(sim, dt);
+  stepAsh(sim, dt);
+  stepSteam(sim, dt);
+  stepBolts(sim, dt);
+}
+
+// A click at (x, y): on the crater it erupts; anywhere else lightning strikes the plume near there.
+function poke(sim, x, y) {
+  if (Math.abs(x - sim.L.cx) < CRATER_HIT && Math.abs(y - CRATER_Y) < CRATER_HIT) return erupt(sim);
+  return strike(sim, x, y);
+}
+// Red light from the crater at (x, y), used to light the ash near it.
+function craterLight(sim, x, y) {
+  const dx = x - sim.L.cx, dy = y - CRATER_Y - 3;
+  return heatOf(sim) * Math.exp(-(dx * dx + dy * dy) / 196);
+}
+
+function statusText(sim) {
+  return `volcano · ${sim.mode} · ${sim.bombs.length} bombs in the air · lava flow ${Math.floor(sim.flow * 100 + 0.5)}% · ${sim.strikes} lightning strikes · next burst in ${Math.ceil(sim.nextBurst)} s`;
+}
+
+// ---- drawing as points: push(x, y, r, g, b, size, layer). Layers, back to front: 0 lava (crater lake, channels,
+// flowing lava, cooling spots), 1 lava bombs, 2 village lights, rocks and the dead tree (static), 3 ash, embers and
+// steam (round), 4 soft additive glow (crater, bombs, lightning).
+function emitRocks(sim, push) {
+  const L = sim.L;
+  for (let x = 0.15; x < L.W; x += 0.3) {
+    const top = x <= L.rockW ? rockL(x, L) : rockR(x, L);
+    if (top < 0) continue;
+    for (let y = 0.15; y < top; y += 0.3) {
+      const k = 0.7 + 0.6 * hash2(Math.floor(x * 3.3), Math.floor(y * 3.3)), rim = top - y < 0.7;
+      if (rim) push(x, y, 0.3 * k, 0.09 * k, 0.04 * k, 0.34, 2);              // the top edge catches the glow
+      else push(x, y, 0.035 * k, 0.028 * k, 0.032 * k, 0.34, 2);
+    }
+  }
+}
+function emitVillage(sim, push) {
+  const L = sim.L;
+  for (const [a, b] of L.village) {
+    for (let x = a; x < b; x += 1.1) {
+      const h = hash2(Math.floor(x * 7), 41);
+      if (h > 0.5) push(x, coneY(x, L) + 0.25 + 0.6 * hash2(Math.floor(x * 7), 42), 1, 0.78 - 0.2 * h, 0.35, 0.32, 2);
+    }
+  }
+}
+function emitTree(sim, push) {
+  for (let i = 0; i < sim.tree.length; i++) {
+    const [x0, y0, x1, y1, w] = sim.tree[i];
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 0.3 - 1e-9)), m = Math.max(1, Math.ceil(w / 0.35 - 1e-9));   // the 1e-9 keeps both ports on the same count
+    const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+    for (let a = 0; a <= n; a++) {
+      const t = a / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+      for (let b = 0; b < m; b++) {
+        const o = (m === 1 ? 0 : b / (m - 1) - 0.5) * w;
+        push(x + nx * o, y + ny * o, 0.012, 0.01, 0.012, Math.max(0.3, w / m * 1.2), 2);
+      }
+      if (nx > 0.2) push(x + nx * w / 2, y + ny * w / 2, 0.28, 0.08, 0.04, 0.3, 2);   // the side facing the volcano is lit
+    }
+  }
+}
+// The parts that never move, uploaded once per layout.
+function emitStatic(sim, push) {
+  emitVillage(sim, push);
+  emitRocks(sim, push);
+  emitTree(sim, push);
+}
+
+function emitLake(sim, push) {
+  const L = sim.L, heat = heatOf(sim), top = CRATER_Y - 0.5 + 0.5 * sim.burst;
+  for (let x = L.cx - CRATER_HALF + 0.4; x < L.cx + CRATER_HALF - 0.4; x += 0.3) {
+    for (let y = coneY(x, L); y < top; y += 0.3) {
+      const c = lavaCol(0.45 + 0.3 * heat + 0.3 * vnoise(x * 0.9 + sim.t * 0.8, y * 1.3 - sim.t * 0.5));
+      push(x, y, c[0], c[1], c[2], 0.34, 0);
+    }
+  }
+}
+function emitFlows(sim, push) {
+  for (const ch of sim.channels) {                           // the channel bed: a dull glow under the moving lava
+    for (let d = 0; d < ch.len; d += 0.4) {
+      const [x, y, nx, ny] = pointAt(ch, d), T = (1 - 0.9 * d / ch.len) * (0.35 + 0.65 * sim.flow);
+      const c = lavaCol(T * 0.6);
+      for (const o of [-0.45, 0, 0.45]) push(x + nx * o, y + ny * o, c[0], c[1], c[2], 0.42, 0);
+    }
+  }
+  for (const b of sim.blobs) {                               // lava running down, hot near the crater, cooling as it goes
+    const ch = sim.channels[b.ch], [x, y, nx, ny] = pointAt(ch, b.d);
+    const c = lavaCol((1 - 0.85 * b.d / ch.len) * (0.6 + 0.4 * sim.flow));
+    push(x + nx * b.o, y + ny * b.o, c[0], c[1], c[2], 0.5, 0);
+  }
+  for (const s of sim.spots) {                               // landed bombs cooling on the cone
+    const c = lavaCol(s.T * (1 - s.age / SPOT_LIFE));
+    push(s.x, s.y + 0.2, c[0], c[1], c[2], 0.35 + 0.4 * s.s, 0);
+  }
+}
+function emitBombs(sim, push) {
+  for (const b of sim.bombs) {
+    const c = lavaCol(b.T);
+    for (let k = 5; k >= 1; k--) {                           // a short trail behind it, back along its arc
+      const s = k * 0.03, f = (1 - k / 6) * 0.8;
+      push(b.x - b.vx * s, b.y - b.vy * s - 0.5 * GRAV * s * s, c[0] * f, c[1] * f, c[2] * f, b.s * 0.8, 1);
+    }
+    push(b.x, b.y, c[0], c[1], c[2], b.s, 1);
+    if (b.T > 0.45) push(b.x, b.y, 0.55 * b.T, 0.18 * b.T, 0.03 * b.T, 2.2 + 2 * b.s, 4);
+  }
+}
+function emitBolts(sim, push) {
+  for (const bo of sim.bolts) {
+    const k = (1 - bo.age / BOLT_LIFE) * (hash2(Math.floor(bo.age * 40), bo.id) > 0.3 ? 1 : 0.3);
+    const line = (pts, w) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.25 - 1e-9));
+        for (let a = 0; a < n; a++) { const t = a / n; push(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 1.3 * k, 1.3 * k, 1.6 * k, w, 4); }
+      }
+    };
+    line(bo.pts, 1.1);
+    for (const b of bo.br) line(b, 0.8);
+    push(bo.x, bo.y, 0.12 * k, 0.11 * k, 0.22 * k, 14, 4);
+  }
+}
+function emitAsh(sim, push) {
+  const n = ACT[sim.mode][4];
+  for (let i = 0; i < n; i++) {
+    const a = sim.ash[i];
+    if (a.e) {                                               // a glowing ember
+      const f = 0.55 + 0.45 * Math.sin(sim.t * (3 + 4 * a.z) + a.ph);
+      push(a.x, a.y, f, 0.42 * f, 0.08 * f, 0.18 + 0.3 * a.z, 3);
+    } else {                                                 // ash, lit red near the crater
+      const lt = craterLight(sim, a.x, a.y);
+      push(a.x, a.y, 0.05 + 0.07 * a.z + 0.6 * lt, 0.045 + 0.05 * a.z + 0.18 * lt, 0.045 + 0.045 * a.z + 0.04 * lt, 0.15 + 0.25 * a.z, 3);
+    }
+  }
+  const heat = heatOf(sim);
+  for (const s of sim.steam) {                               // steam where the lava meets the sea
+    const k = 1 - s.age / s.life;
+    push(s.x, s.y, (0.26 + 0.25 * heat) * k, (0.25 + 0.08 * heat) * k, (0.28 + 0.02 * heat) * k, s.s * (1 + 2.5 * s.age / s.life) * 1.5, 3);
+  }
+}
+// The parts that move or change, every frame.
+function emitDynamic(sim, push) {
+  emitLake(sim, push);
+  emitFlows(sim, push);
+  emitBombs(sim, push);
+  emitAsh(sim, push);
+  emitBolts(sim, push);
+  const L = sim.L, heat = heatOf(sim);
+  push(L.cx, CRATER_Y + 1, 0.5 * heat, 0.15 * heat, 0.03 * heat, 24, 4);
+  push(L.cx, CRATER_Y, 0.8 * heat, 0.48 * heat, 0.16 * heat, 7, 4);
+  for (const ch of sim.channels) {
+    if (ch.sea) { const p = ch.pts[ch.pts.length - 1]; push(p[0], SEA_Y + 0.4, 0.6 * sim.flow, 0.2 * sim.flow, 0.04 * sim.flow, 6, 4); }
+  }
+}
+// SIM-END
+
+// ---------- config ----------
+const params = new URLSearchParams(location.search);
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL_SIZES = [4, 5, 6, 8, 10];
+const SEED = 1;
+const LAYER_MAX = [3000, 3500, 7000, 1000, 2500];
+// Colour management off before the first THREE.Color is built, so colours reach the shaders unchanged.
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x050306);
+
+const state = {
+  mode: MODES.includes(params.get('activity')) ? params.get('activity') : 'active',
+  paused: false, cellIdx: 1, recording: false,
+};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reduceMotion.matches) state.paused = true;
+
+// ---------- renderer + ASCII pass ----------
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+let rt = null, grid = { cols: 1, rows: 1, cw: 8, ch: 14 }, aspect = 1;
+const asciiUniforms = {
+  uScene: { value: null }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms: asciiUniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// ---------- the land and sky: sky, stars, hills, cone, plume and sea (one shader), then five point layers ----------
+// The shader uses a GLSL port of the SIM block's hash2, vnoise, coneY and plume shape (unsigned 32-bit maths, as in
+// WebGL 2), the same maths as the terminal version's cells.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, WORLD_H, 0, -1, 1);
+const F = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));   // a JS number as a GLSL float literal
+
+const landUniforms = {
+  uSize: { value: new THREE.Vector2(1, WORLD_H) }, uTime: { value: 0 }, uHeat: { value: 0 }, uPlume: { value: 0 },
+  uFlow: { value: 0 }, uFlash: { value: new THREE.Vector3() }, uCone: { value: new THREE.Vector2() },
+  uEntry: { value: new THREE.Vector2() },
+};
+const landMat = new THREE.ShaderMaterial({
+  uniforms: landUniforms, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    precision highp float; precision highp int;
+    uniform vec2 uSize; uniform float uTime, uHeat, uPlume, uFlow; uniform vec3 uFlash; uniform vec2 uCone, uEntry;
+    varying vec2 vUv;
+    const float SEA_Y = ${F(SEA_Y)}, CRATER_Y = ${F(CRATER_Y)}, CRATER_HALF = ${F(CRATER_HALF)};
+    float hash2(int x, int y){ uint h = uint(x) * 374761393u + uint(y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u;
+      return float(h ^ (h >> 16u)) / 4294967296.0; }
+    float vnoise(float x, float y){ float xi = floor(x), yi = floor(y), xf = x - xi, yf = y - yi;
+      float u = xf * xf * (3.0 - 2.0 * xf), v = yf * yf * (3.0 - 2.0 * yf); int X = int(xi), Y = int(yi);
+      float a = hash2(X, Y), b = hash2(X + 1, Y), c = hash2(X, Y + 1), d = hash2(X + 1, Y + 1);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+    float ss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+    float sq(float v){ return v * v; }
+    float coneY(float x){ float d = abs(x - uCone.x), u = clamp((d - CRATER_HALF) / (uCone.y - CRATER_HALF), 0.0, 1.0);
+      float shore = SEA_Y + 0.7 + 0.6 * vnoise(x * 0.3, 1.5);
+      float y = SEA_Y + (CRATER_Y - SEA_Y) * pow(1.0 - u, 1.8) + 0.7 * vnoise(x * 0.45, 3.5) * (1.0 - u);
+      if (d < CRATER_HALF) { float q = d / CRATER_HALF; y = CRATER_Y - 1.4 * (1.0 - q * q) + 0.3 * vnoise(x * 0.45, 3.5); }
+      return max(shore, y); }
+    void main(){
+      vec2 p = vUv * uSize; float x = p.x, y = p.y, cx = uCone.x;
+      vec3 col;
+      if (y >= SEA_Y) {
+        float t = (y - SEA_Y) / (uSize.y - SEA_Y);
+        vec3 base = mix(vec3(0.03, 0.018, 0.04), vec3(0.004, 0.006, 0.02), pow(t, 0.6));
+        float gx = (x - cx) / 26.0, gy = (y - CRATER_Y) / 14.0, sky = exp(-(gx * gx + gy * gy)) + 0.8 * exp(-(y - SEA_Y) / 6.0);
+        vec3 H = vec3(0.13, 0.03, 0.01) * sky;
+        float star = 0.0, s = hash2(int(floor(x * 4.5)), int(floor(y * 4.5)));
+        if (s > 0.998 && y > SEA_Y + 6.0) star = 0.3 + 0.7 * (s - 0.998) / 0.002;
+        float hy = SEA_Y + 2.5 + 5.0 * vnoise(x * 0.05, 2.5) + 1.5 * vnoise(x * 0.2, 5.5);
+        if (y < hy) { base = vec3(0.016, 0.018, 0.03); H = vec3(0.05, 0.012, 0.004) * sky; star = 0.0; }   // far hills
+        float cy = coneY(x);
+        if (y < cy) {                                                         // the cone: dark rock with gullies, lit from the crater
+          float n = vnoise(x * 0.7 + y * 0.25, y * 0.35), g = vnoise(x * 1.5, y * 0.12);
+          base = vec3(0.028, 0.021, 0.024) * (0.6 + 0.8 * n) * (0.75 + 0.5 * g);
+          H = vec3(0.3, 0.08, 0.02) * exp(-(cy - y) / 0.8) + vec3(0.4, 0.09, 0.02) * exp(-(cy - y) / 1.5) * exp(-(CRATER_Y - y) / 7.0)
+            + vec3(0.07, 0.018, 0.006) * exp(-(CRATER_Y - y) / 9.0) * g;
+          if (abs(x - cx) < CRATER_HALF + 2.0) H += vec3(0.7, 0.22, 0.04) * exp(-max(0.0, CRATER_Y - y) / 1.2);
+          star = 0.0;
+        }
+        col = base + uHeat * H;
+        float dens = 0.0;
+        if (y >= CRATER_Y - 1.0) {                                            // the ash plume, lit red from below
+          float dy = max(0.0, y - CRATER_Y);
+          float px = cx + 0.012 * dy * dy + 1.2 * sin(dy * 0.15), hw = (3.4 + 0.75 * dy) * (0.55 + 0.45 * uPlume) * (1.0 + 0.35 * ss(8.0, 18.0, dy));
+          if (abs(x - px) < 1.3 * hw) {
+            float n = 0.5 * vnoise(x * 0.09, y * 0.09 - uTime * 0.3) + 0.3 * vnoise(x * 0.23 + 7.0, y * 0.23 - uTime * 0.55)
+                    + 0.2 * vnoise(x * 0.55 + 3.0, y * 0.55 - uTime * 0.9);
+            dens = ss(0.0, 0.35, 1.0 - abs(x - px) / hw + 0.6 * (n - 0.5)) * ss(CRATER_Y - 1.0, CRATER_Y + 2.5, y) * min(1.0, uPlume * 1.1);
+            float b = ss(0.3, 0.75, n);                                            // billows: lit tops, dark folds
+            vec3 pc = vec3(0.3, 0.24, 0.22) * (0.08 + b) + uHeat * vec3(1.1, 0.35, 0.08) * exp(-dy / 14.0) * (0.15 + 0.85 * b);
+            col = mix(col, pc, dens);
+          }
+        }
+        col += star * (1.0 - dens) * vec3(0.75, 0.78, 0.9);
+        if (uFlash.z > 0.0) {
+          float fd = sq(x - uFlash.x) + sq(y - uFlash.y);
+          col += uFlash.z * (vec3(0.28, 0.26, 0.42) * exp(-fd / 150.0) * (0.3 + 0.7 * dens) + 0.03);
+        }
+      } else {                                                                // the sea, with the glow mirrored in its ripples
+        float dd = SEA_Y - y, w = vnoise(x * 0.16, dd * 1.7 - uTime * 0.45), rip = ss(0.35, 0.8, w);
+        col = vec3(0.006, 0.01, 0.024) + 0.012 * w;
+        col += uHeat * rip * (vec3(0.85, 0.27, 0.06) * exp(-sq((x - cx) / (4.0 + 0.9 * dd))) * (1.0 - 0.6 * dd / SEA_Y)
+                              + vec3(0.12, 0.03, 0.008) * exp(-sq((x - cx) / 24.0)));
+        float ew = 2.0 + 0.5 * dd;
+        col += uFlow * rip * vec3(0.7, 0.22, 0.04) * (exp(-sq((x - uEntry.x) / ew)) + exp(-sq((x - uEntry.y) / ew))) * exp(-dd / 5.0);
+        if (uFlash.z > 0.0) col += uFlash.z * rip * vec3(0.25, 0.25, 0.38) * exp(-sq((x - uFlash.x) / (10.0 + dd)));
+        if (dd < 0.35) col += vec3(0.04, 0.02, 0.02) + uHeat * vec3(0.15, 0.04, 0.01);   // the waterline
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const landMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), landMat);
+landMesh.frustumCulled = false;
+landMesh.renderOrder = 0;
+scene.add(landMesh);
+
+const pointUniforms = { uPx: { value: 1 } };
+// kind: 'square' (solid), 'round' (solid disc: ash, embers, steam) or 'glow' (soft additive)
+function makeLayer(max, kind) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setDrawRange(0, 0);
+  const frag = {
+    square: `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`,
+    round: `varying vec3 vCol; void main(){ if (length(gl_PointCoord - 0.5) > 0.5) discard; gl_FragColor = vec4(vCol, 1.0); }`,
+    glow: `varying vec3 vCol; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - r, 2.0), 1.0); }`,
+  }[kind];
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pointUniforms, depthTest: false, depthWrite: false,
+    transparent: kind === 'glow', blending: kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `
+      attribute vec3 color; attribute float size; uniform float uPx; varying vec3 vCol;
+      void main(){ vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, size * uPx); }`,
+    fragmentShader: frag,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.n = 0;
+  return pts;
+}
+const KINDS = ['square', 'square', 'square', 'round', 'glow'];
+const layers = LAYER_MAX.map((max, i) => makeLayer(max, KINDS[i]));
+layers.forEach((L, i) => { L.renderOrder = i + 1; });
+scene.add(...layers);
+const STATIC_LAYERS = [2];
+
+function pushPoint(x, y, r, g, b, size, layer) {
+  const L = layers[layer], geo = L.geometry, n = L.userData.n;
+  if (n >= geo.attributes.size.count) return;
+  geo.attributes.position.array.set([x, y, 0], n * 3);
+  geo.attributes.color.array.set([r, g, b], n * 3);
+  geo.attributes.size.array[n] = size;
+  L.userData.n = n + 1;
+}
+function commit(ids) {
+  for (const i of ids) {
+    const geo = layers[i].geometry;
+    geo.setDrawRange(0, layers[i].userData.n);
+    for (const k of ['position', 'color', 'size']) geo.attributes[k].needsUpdate = true;
+  }
+}
+function uploadStatic() {
+  for (const i of STATIC_LAYERS) layers[i].userData.n = 0;
+  emitStatic(sim, pushPoint);
+  commit(STATIC_LAYERS);
+}
+const DYNAMIC_LAYERS = [0, 1, 3, 4];
+function uploadDynamic() {
+  for (const i of DYNAMIC_LAYERS) layers[i].userData.n = 0;
+  emitDynamic(sim, pushPoint);
+  commit(DYNAMIC_LAYERS);
+}
+
+// ---------- simulation state ----------
+let sim = null;
+let lastClick = '';
+
+function syncView() {
+  landUniforms.uSize.value.set(sim.Wu, sim.Hu);
+  landUniforms.uTime.value = sim.t;
+  landUniforms.uHeat.value = heatOf(sim);
+  landUniforms.uPlume.value = sim.plume;
+  landUniforms.uFlow.value = sim.flow;
+  landUniforms.uFlash.value.set(sim.fx, sim.fy, sim.flash);
+  landUniforms.uCone.value.set(sim.L.cx, sim.L.R);
+  const ends = sim.channels.filter((c) => c.sea).map((c) => c.pts[c.pts.length - 1][0]);
+  landUniforms.uEntry.value.set(ends[0], ends[1]);
+  landMesh.scale.set(sim.Wu, sim.Hu, 1);
+  landMesh.position.set(sim.Wu / 2, sim.Hu / 2, 0);
+  camera.left = 0; camera.right = sim.Wu; camera.top = sim.Hu; camera.bottom = 0;
+  camera.updateProjectionMatrix();
+}
+// The layout follows the view's width, so a new size starts the night again.
+function restart() {
+  sim = makeSim(aspect, SEED, state.mode);
+  lastClick = '';
+  uploadStatic();
+}
+function changeMode(mode) {
+  if (!MODES.includes(mode)) return;
+  state.mode = mode;
+  setActivity(sim, mode);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  const size = CELL_SIZES[state.cellIdx];
+  const cw = Math.round(size * dpr), ch = Math.round(size * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  grid = { cols, rows, cw, ch };
+  // 2 texels per cell across and 3.5 down, so a texel is square on screen and round points stay round.
+  const rw = cols * 2, rh = Math.round(rows * 3.5);
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  asciiUniforms.uScene.value = rt.texture;
+  if (asciiUniforms.uAtlas.value) asciiUniforms.uAtlas.value.dispose();
+  asciiUniforms.uAtlas.value = buildAtlas(cw, ch);
+  asciiUniforms.uGrid.value.set(cols, rows);
+  asciiUniforms.uCell.value.set(cw, ch);
+  pointUniforms.uPx.value = rh / WORLD_H;
+  const newAspect = (cols * cw) / (rows * ch);
+  const changed = Math.abs(newAspect - aspect) > 1e-6;
+  aspect = newAspect;
+  if (sim && changed) restart();
+}
+
+// ---------- screenshot + recording ----------
+let wantShot = false, recorder = null, chunks = [];
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') return;
+  const stream = canvas.captureStream(30);
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!type) return;
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), `volcano.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+    recorder = null; state.recording = false;
+    syncPanel();
+  };
+  recorder.start(); state.recording = true;
+}
+
+// ---------- input ----------
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+function clickAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (clientX - rect.left) / rect.width * sim.Wu;
+  const y = (1 - (clientY - rect.top) / rect.height) * sim.Hu;
+  lastClick = poke(sim, x, y);
+}
+function eruptNow() { lastClick = erupt(sim); }
+function boltNow() { lastClick = strike(sim, plumeX(50, sim.L) + (sim.r() - 0.5) * 12, 42 + sim.r() * 14); }
+canvas.addEventListener('pointerdown', (e) => { hideHint(); canvas.focus(); clickAt(e.clientX, e.clientY); });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  // A focused panel button or slider keeps Space, Enter and the arrows for itself.
+  const inControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (inControl && (k === ' ' || k === 'enter' || k.startsWith('arrow'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  hideHint();
+  if (k === ' ') { state.paused = !state.paused; e.preventDefault(); }
+  else if (k === 'r') restart();
+  else if (k === 'a') changeMode(MODES[(MODES.indexOf(state.mode) + 1) % MODES.length]);
+  else if (k === 'e') eruptNow();
+  else if (k === 'l') boltNow();
+  else if (k === 'h') { state.cellIdx = (state.cellIdx + 1) % CELL_SIZES.length; resize(); }
+  else if (k === 's') wantShot = true;
+  else if (k === 'v') toggleRecord();
+  else return;
+  syncPanel();
+});
+window.addEventListener('resize', resize);
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+const cellInput = document.getElementById('cell'), cellOut = document.getElementById('cell-v');
+const recBtn = document.getElementById('rec');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+for (const b of panel.querySelectorAll('[data-act]')) {
+  b.addEventListener('click', () => { changeMode(b.dataset.act); syncPanel(); });
+}
+document.getElementById('erupt').addEventListener('click', eruptNow);
+document.getElementById('bolt').addEventListener('click', boltNow);
+cellInput.max = String(CELL_SIZES.length - 1);
+cellInput.addEventListener('input', () => { state.cellIdx = Number(cellInput.value); resize(); syncPanel(); });
+document.getElementById('shot').addEventListener('click', () => { wantShot = true; });
+recBtn.addEventListener('click', () => { toggleRecord(); syncPanel(); });
+
+// Keys and buttons change the same state; this copies it back into the panel.
+function syncPanel() {
+  for (const b of panel.querySelectorAll('[data-act]')) b.setAttribute('aria-pressed', String(b.dataset.act === state.mode));
+  cellInput.value = String(state.cellIdx);
+  cellOut.textContent = `${CELL_SIZES[state.cellIdx]} px`;
+  recBtn.setAttribute('aria-pressed', String(state.recording));
+}
+
+// ---------- overlays ----------
+const hudBL = document.getElementById('hud-bl'), hudTR = document.getElementById('hud-tr'),
+      hudTL = document.getElementById('hud-tl'), visitsEl = document.getElementById('visits');
+function statusLine() {
+  const second = `index.html · ${CELL_SIZES[state.cellIdx]}px cells · grid ${grid.cols}×${grid.rows}${state.paused ? ' · paused' : ''}${lastClick ? ` · last click: ${lastClick}` : ''}`;
+  return `${statusText(sim)}\n${second}`;
+}
+function updateOverlays() {
+  hudBL.textContent = statusLine();
+  hudTR.textContent = `◆ t ${sim.t.toFixed(2).padStart(5, '0')}s`;
+  hudTL.textContent = state.recording ? '● REC (V to stop)' : '';
+  // The visit counter shares the top-left with the REC line, so it steps aside while a recording runs.
+  visitsEl.hidden = state.recording || !visitsEl.textContent;
+}
+
+// ---------- loop ----------
+function draw() {
+  syncView();
+  uploadDynamic();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(asciiScene, screenCam);
+  if (wantShot) { wantShot = false; canvas.toBlob((b) => b && download(b, 'volcano.png')); }
+  updateOverlays();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!state.paused) stepSim(sim, dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+resize();
+restart();
+syncPanel();
+requestAnimationFrame(frame);
+// Test hook. drawAt(t) restarts the night, runs it to t seconds in 1/30 s steps, pauses and draws that frame
+// (background tabs throttle requestAnimationFrame).
+window.__volcano = { state, sim: () => sim, setActivity: changeMode, poke: (x, y) => poke(sim, x, y), erupt: () => erupt(sim), grid: () => grid,
+  drawAt: (t) => { restart(); while (sim.t + 1e-9 < t) stepSim(sim, Math.min(1 / 30, t - sim.t)); state.paused = true; draw(); return hudBL.textContent; } };
+
+// visit counter: one visit per browser per day, counted by functions/api/visits.js on Cloudflare.
+// If the counter cannot be reached (for example on a local server) it stays hidden.
+(async function showVisits() {
+  const el = document.getElementById('visits');
+  const key = 'volcano-visit-day';
+  const today = new Date().toISOString().slice(0, 10);
+  let counted = false;
+  try { counted = localStorage.getItem(key) === today; } catch (e) { /* storage blocked: count once per load */ }
+  try {
+    const res = await fetch('/api/visits', { method: counted ? 'GET' : 'POST', headers: { accept: 'application/json' } });
+    if (!res.ok) return;
+    const { count } = await res.json();
+    if (!Number.isFinite(count)) return;
+    try { localStorage.setItem(key, today); } catch (e) { /* fine */ }
+    el.textContent = `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'visit' : 'visits'}`;
+    el.hidden = state.recording;   // updateOverlays owns this from here on, once per frame
+  } catch (e) { /* no counter: nothing to show */ }
+})();
+</script>
+</body>
+</html>
