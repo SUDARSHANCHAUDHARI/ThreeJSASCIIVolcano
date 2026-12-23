@@ -2,7 +2,7 @@
 
 ## Scope
 
-ThreeJSASCIIVolcano is a single static page, `index.html`, with no build step and no asset files. Node checks live in `checks/`, and `functions/api/visits.js` is the Cloudflare Pages visit counter. Its runtime is three.js r170 (ES modules from jsDelivr through an import map, pinned to an exact version) and Google Fonts. Do not add a framework, bundler, backend or analytics unless the project owner explicitly asks.
+ThreeJSASCIIVolcano is a single static page, `index.html`, with no build step and no asset files. Node checks live in `checks/`, and the shared `threejs-sites` Worker answers `/api/visits` and holds the `DB` binding; `functions/api/visits.js` is the older Cloudflare Pages version of the visit counter, kept but not deployed. Its runtime is three.js r170 (ES modules from jsDelivr through an import map, pinned to an exact version) and Google Fonts. Do not add a framework, bundler, backend or analytics unless the project owner explicitly asks.
 
 ## Behavior contracts
 
